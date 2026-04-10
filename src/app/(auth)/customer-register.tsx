@@ -1,5 +1,5 @@
-import { CustomerRegisterScreen } from '@/features/auth/screens/customer-register-screen';
+import { Redirect } from 'expo-router';
 
-export default function CustomerRegisterRoute() {
-  return <CustomerRegisterScreen />;
+export default function CustomerRegisterRedirect() {
+  return <Redirect href="/(auth)/register" />;
 }

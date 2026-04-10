@@ -17,6 +17,7 @@ function messageFromBody(body: unknown): string {
   if (typeof body !== 'object') return 'Request failed';
   const o = body as Record<string, unknown>;
 
+  if (typeof o.message === 'string') return o.message;
   if (typeof o.detail === 'string') return o.detail;
   if (Array.isArray(o.detail) && o.detail.length) {
     return String(o.detail[0]);
@@ -57,7 +58,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   };
 
   if (options.body !== undefined && options.body !== null && !headers['Content-Type']) {
-    headers['Content-Type'] = 'application/json';
+    headers['Content-Type'] = 'application/json; charset=utf-8';
   }
 
   if (options.accessToken) {
@@ -69,6 +70,13 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     ...rest,
     headers,
     body: body !== undefined && body !== null ? JSON.stringify(body) : (rest as RequestInit).body,
+    /**
+     * Do not send or store browser/native cookies for this API domain.
+     * Postman does not send Django session cookies; the app did, which can trigger
+     * CSRF/session paths on registration and other endpoints and produce 5xx errors.
+     * Auth uses `Authorization: Bearer` only.
+     */
+    credentials: 'omit',
   };
 
   const res = await fetch(url, init);
@@ -83,7 +91,18 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   }
 
   if (!res.ok) {
-    throw new ApiError(messageFromBody(parsed), res.status, parsed);
+    let msg = messageFromBody(parsed);
+    if (
+      res.status >= 500 &&
+      (msg === 'Request failed' || msg.length < 2) &&
+      typeof text === 'string' &&
+      (text.includes('<!DOCTYPE') || text.includes('<html'))
+    ) {
+      msg = `Server error (${res.status}). The API may be starting — wait a moment and try again.`;
+    } else if (res.status >= 500 && msg === 'Request failed') {
+      msg = `Server error (${res.status}). Please try again.`;
+    }
+    throw new ApiError(msg, res.status, parsed);
   }
 
   return parsed as T;

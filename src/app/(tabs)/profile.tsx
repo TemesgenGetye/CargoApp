@@ -1,8 +1,8 @@
-import { useState } from 'react';
-import { Image } from 'expo-image';
-import { Alert, ScrollView, Text, View } from 'react-native';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
+import { useState } from 'react';
+import { Alert, ScrollView, Text, View } from 'react-native';
 
 import { SettingsGroup } from '@/components/cargo/settings-group';
 import { SettingsRow } from '@/components/cargo/settings-row';
@@ -16,6 +16,10 @@ export default function ProfileTab() {
   const { user, signOut } = useAuth();
   const [notify, setNotify] = useState(true);
   const [promo, setPromo] = useState(false);
+
+  console.log("current user" , user);
+
+
 
   const displayName = user
     ? [user.first_name, user.last_name].filter(Boolean).join(' ') || user.email

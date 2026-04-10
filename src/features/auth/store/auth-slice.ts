@@ -6,7 +6,6 @@ import {
   logout as logoutRequest,
   obtainTokenPair,
   refreshTokenPair,
-  register as registerRequest,
   registerCustomer,
   requestPasswordReset,
   resendVerificationEmail,
@@ -21,7 +20,6 @@ import type {
   PasswordChangePayload,
   PasswordResetConfirmPayload,
   PasswordResetPayload,
-  RegistrationPayload,
   UserProfileUpdate,
 } from '@/features/auth/api/types';
 import {
@@ -100,28 +98,17 @@ export const login = createAsyncThunk(
   }
 );
 
-export const register = createAsyncThunk(
-  'auth/register',
-  async (payload: RegistrationPayload, { rejectWithValue }) => {
-    try {
-      const data = await registerRequest(payload);
-      await persistTokens(data.access, data.refresh);
-      return data;
-    } catch (e) {
-      const msg = e instanceof ApiError ? e.message : 'Registration failed';
-      return rejectWithValue(msg);
-    }
-  }
-);
-
 export const registerCustomerAccount = createAsyncThunk(
   'auth/registerCustomer',
   async (payload: CustomerRegisterPayload, { rejectWithValue }) => {
     try {
       return await registerCustomer(payload);
     } catch (e) {
-      const msg = e instanceof ApiError ? e.message : 'Registration failed';
-      return rejectWithValue(msg);
+      if (e instanceof ApiError) {
+        const suffix = e.status ? ` (HTTP ${e.status})` : '';
+        return rejectWithValue(`${e.message}${suffix}`);
+      }
+      return rejectWithValue('Registration failed');
     }
   }
 );
@@ -339,19 +326,7 @@ const authSlice = createSlice({
         state.status = 'idle';
         state.lastError = (action.payload as string) ?? 'Sign in failed';
       })
-      .addCase(register.pending, (state) => {
-        state.status = 'loading';
-        state.lastError = null;
-      })
-      .addCase(register.fulfilled, (state, action) => {
-        state.status = 'idle';
-        state.user = action.payload.user;
-        state.accessToken = action.payload.access;
-        state.refreshToken = action.payload.refresh;
-        state.lastError = null;
-      })
-      .addCase(register.rejected, (state, action) => {
-        state.status = 'idle';
+      .addCase(registerCustomerAccount.rejected, (state, action) => {
         state.lastError = (action.payload as string) ?? 'Registration failed';
       })
       .addCase(logout.fulfilled, (state) => {

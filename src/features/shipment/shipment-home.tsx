@@ -16,11 +16,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DetailReceiverTabs } from '@/components/cargo/detail-receiver-tabs';
 import { ShipmentMap } from '@/components/cargo/shipment-map';
 import { SuccessModal } from '@/components/cargo/success-modal';
-import { isLatLngInEthiopia } from '@/lib/ethiopia';
-import { ensureLocationPermission, reverseGeocodeLabel, type LatLng } from '@/lib/geo';
+import { createShipmentThunk, fetchCargoTypes } from '@/features/shipment/store/shipment-slice';
 import { StepCargo } from '@/features/shipment/steps/step-cargo';
 import { StepLocation } from '@/features/shipment/steps/step-location';
 import { StepReceiver } from '@/features/shipment/steps/step-receiver';
+import { isLatLngInEthiopia } from '@/lib/ethiopia';
+import { ensureLocationPermission, reverseGeocodeLabel, type LatLng } from '@/lib/geo';
+import { useAppDispatch, useAppSelector } from '@/store/hooks';
 
 type Step = 0 | 1 | 2;
 
@@ -30,9 +32,15 @@ const SHEET_COLLAPSED = 88;
 
 export function ShipmentHome() {
   const insets = useSafeAreaInsets();
+  const dispatch = useAppDispatch();
+  const accessToken = useAppSelector((s) => s.auth.accessToken);
+  const { cargoTypes, cargoStatus } = useAppSelector((s) => s.shipment);
+
   const [step, setStep] = useState<Step>(0);
   const [tab, setTab] = useState<'details' | 'receiver'>('details');
   const [success, setSuccess] = useState(false);
+  const [successPrice, setSuccessPrice] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [sheetExpanded, setSheetExpanded] = useState(true);
   const sheetHeight = useRef(new Animated.Value(SHEET_EXPANDED)).current;
 
@@ -43,11 +51,16 @@ export function ShipmentHome() {
   const [pickup, setPickup] = useState('');
   const [dropoff, setDropoff] = useState('');
   const [weight, setWeight] = useState('');
-  const [cargoType, setCargoType] = useState('');
+  const [volume, setVolume] = useState('');
+  const [cargoTypeId, setCargoTypeId] = useState<number | null>(null);
   const [notes, setNotes] = useState('');
   const [phone, setPhone] = useState('');
   const [receiverName, setReceiverName] = useState('');
   const [destinationFieldKey, setDestinationFieldKey] = useState(0);
+
+  useEffect(() => {
+    dispatch(fetchCargoTypes());
+  }, [dispatch]);
 
   useEffect(() => {
     let alive = true;
@@ -138,7 +151,64 @@ export function ShipmentHome() {
     setSheetExpanded(true);
   };
 
+  const handleConfirmShipment = async () => {
+    if (!accessToken) {
+      Alert.alert('Sign in required', 'Please sign in from Profile to book a shipment.');
+      return;
+    }
+    if (!pickupCoord || !dropoffCoord) {
+      Alert.alert('Missing route', 'Wait for GPS pickup and set a destination (search or long-press).');
+      return;
+    }
+    const w = parseFloat(weight.replace(',', '.'));
+    const v = parseFloat(volume.replace(',', '.'));
+    if (!Number.isFinite(w) || w <= 0) {
+      Alert.alert('Weight', 'Enter a valid weight in kg.');
+      return;
+    }
+    if (!Number.isFinite(v) || v <= 0) {
+      Alert.alert('Volume', 'Enter a valid volume (m³).');
+      return;
+    }
+    if (cargoTypeId == null) {
+      Alert.alert('Cargo type', 'Select a cargo type.');
+      return;
+    }
+
+    const descriptionParts = [
+      notes.trim(),
+      receiverName.trim() && `Receiver: ${receiverName.trim()}`,
+      phone.trim() && `Tel: ${phone.trim()}`,
+    ].filter(Boolean) as string[];
+    const description = descriptionParts.length > 0 ? descriptionParts.join(' · ') : 'Shipment';
+
+    try {
+      setSubmitting(true);
+      const shipment = await dispatch(
+        createShipmentThunk({
+          pickup_address: pickup.trim() || 'Pickup',
+          dropoff_address: dropoff.trim() || 'Destination',
+          pickup_lat: pickupCoord.latitude,
+          pickup_lng: pickupCoord.longitude,
+          dropoff_lat: dropoffCoord.latitude,
+          dropoff_lng: dropoffCoord.longitude,
+          weight: w,
+          volume: v,
+          cargo_type: cargoTypeId,
+          description,
+        })
+      ).unwrap();
+      setSuccessPrice(shipment.estimated_price);
+      setSuccess(true);
+    } catch (e) {
+      Alert.alert('Could not create shipment', typeof e === 'string' ? e : 'Try again.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const sheetPadBottom = insets.bottom ? Math.min(insets.bottom, 16) : 0;
+  const cargoLoading = cargoStatus === 'loading';
 
   return (
     <View className="flex-1 bg-white">
@@ -201,11 +271,15 @@ export function ShipmentHome() {
                 {step === 1 && (
                   <StepCargo
                     weight={weight}
-                    type={cargoType}
+                    volume={volume}
                     notes={notes}
+                    cargoTypes={cargoTypes}
+                    cargoTypesLoading={cargoLoading}
+                    cargoTypeId={cargoTypeId}
                     setWeight={setWeight}
-                    setType={setCargoType}
+                    setVolume={setVolume}
                     setNotes={setNotes}
+                    setCargoTypeId={setCargoTypeId}
                     onNext={() => syncTab(2)}
                   />
                 )}
@@ -215,7 +289,8 @@ export function ShipmentHome() {
                     name={receiverName}
                     setPhone={setPhone}
                     setName={setReceiverName}
-                    onConfirm={() => setSuccess(true)}
+                    onConfirm={handleConfirmShipment}
+                    submitting={submitting}
                   />
                 )}
               </ScrollView>
@@ -224,7 +299,14 @@ export function ShipmentHome() {
         ) : null}
       </Animated.View>
 
-      <SuccessModal visible={success} onClose={() => setSuccess(false)} />
+      <SuccessModal
+        visible={success}
+        estimatedPrice={successPrice}
+        onClose={() => {
+          setSuccess(false);
+          setSuccessPrice(null);
+        }}
+      />
     </View>
   );
 }

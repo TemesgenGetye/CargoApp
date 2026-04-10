@@ -9,7 +9,6 @@ import type {
   PasswordChangePayload,
   PasswordResetConfirmPayload,
   PasswordResetPayload,
-  RegistrationPayload,
   ResendEmailPayload,
   TokenObtainPayload,
   TokenRefreshPayload,
@@ -58,13 +57,6 @@ export async function confirmPasswordReset(
   return apiRequest<DetailResponse>('/api/auth/password/reset/confirm/', {
     method: 'POST',
     body: payload,
-  });
-}
-
-export async function register(args: RegistrationPayload): Promise<LoginSuccess> {
-  return apiRequest<LoginSuccess>('/api/auth/registration/', {
-    method: 'POST',
-    body: args,
   });
 }
 
@@ -128,11 +120,40 @@ export async function updateUserProfile(
   });
 }
 
+/**
+ * Exact wire shape for customer registration (same fields as Postman / API docs — strings only).
+ */
+export function buildCustomerRegisterBody(
+  payload: CustomerRegisterPayload
+): Record<string, string> {
+  const email = String(payload.email ?? '').trim();
+  const phone = String(payload.phone ?? '').trim();
+  const fullName = String(payload.full_name ?? '').trim();
+  let address = String(payload.address ?? '').trim();
+  let city = String(payload.city ?? '').trim();
+  const country = String(payload.country ?? '').trim();
+
+  if (!address) address = 'string';
+  if (!city) city = 'string';
+
+  return {
+    email,
+    password1: String(payload.password1 ?? ''),
+    password2: String(payload.password2 ?? ''),
+    phone,
+    full_name: fullName,
+    address,
+    city,
+    country: country || 'string',
+  };
+}
+
 export async function registerCustomer(
   payload: CustomerRegisterPayload
 ): Promise<MessageResponse> {
+  const body = buildCustomerRegisterBody(payload);
   return apiRequest<MessageResponse>('/api/users/register/customer/', {
     method: 'POST',
-    body: payload,
+    body,
   });
 }

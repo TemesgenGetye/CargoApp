@@ -7,8 +7,9 @@ import { useAppDispatch } from '@/store/hooks';
 import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
 import { Stack } from 'expo-router';
 import { useEffect } from 'react';
-import { Provider } from 'react-redux';
 import { useColorScheme } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { Provider } from 'react-redux';
 
 function AuthGate({ children }: { children: React.ReactNode }) {
   const dispatch = useAppDispatch();
@@ -24,12 +25,14 @@ export default function RootLayout() {
   const colorScheme = useColorScheme();
 
   return (
-    <Provider store={store}>
-      <AuthGate>
-        <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-          <Stack screenOptions={{ headerShown: false }} />
-        </ThemeProvider>
-      </AuthGate>
-    </Provider>
+    <SafeAreaProvider>
+      <Provider store={store}>
+        <AuthGate>
+          <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+            <Stack screenOptions={{ headerShown: false }} />
+          </ThemeProvider>
+        </AuthGate>
+      </Provider>
+    </SafeAreaProvider>
   );
 }

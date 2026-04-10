@@ -9,7 +9,6 @@ import {
   obtainTokensThunk,
   patchUserProfile,
   refreshAccessToken,
-  register,
   registerCustomerAccount,
   requestPasswordResetThunk,
   resendVerificationEmailThunk,
@@ -21,7 +20,6 @@ import type {
   CustomerRegisterPayload,
   PasswordChangePayload,
   PasswordResetConfirmPayload,
-  RegistrationPayload,
   UserProfileUpdate,
 } from '@/features/auth/api/types';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
@@ -41,8 +39,8 @@ export function useAuth() {
       signIn: (email: string, password: string) => dispatch(login({ email, password })).unwrap(),
       signInWithTokens: (email: string, password: string) =>
         dispatch(obtainTokensThunk({ email, password })).unwrap(),
-      signUp: (payload: RegistrationPayload) => dispatch(register(payload)).unwrap(),
-      signUpCustomer: (payload: CustomerRegisterPayload) =>
+      /** Customer signup — `POST /api/users/register/customer/` only. */
+      signUp: (payload: CustomerRegisterPayload) =>
         dispatch(registerCustomerAccount(payload)).unwrap(),
       signOut: () => dispatch(logout()).unwrap(),
       refreshSession: () => dispatch(refreshAccessToken()).unwrap(),

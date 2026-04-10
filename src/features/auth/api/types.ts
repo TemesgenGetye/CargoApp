@@ -28,14 +28,6 @@ export type MessageResponse = {
   message: string;
 };
 
-export type RegistrationPayload = {
-  email: string;
-  password1: string;
-  password2: string;
-  phone?: string;
-  role?: string;
-};
-
 export type PasswordChangePayload = {
   new_password1: string;
   new_password2: string;
@@ -84,6 +76,7 @@ export type UserProfileUpdate = {
   last_name?: string;
 };
 
+/** Matches `POST /api/users/register/customer/` — no `latitude_input` / `longitude_input`. */
 export type CustomerRegisterPayload = {
   email: string;
   password1: string;
@@ -93,6 +86,4 @@ export type CustomerRegisterPayload = {
   address: string;
   city: string;
   country: string;
-  latitude_input?: number;
-  longitude_input?: number;
 };

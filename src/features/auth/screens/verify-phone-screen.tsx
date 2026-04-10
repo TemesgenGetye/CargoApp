@@ -44,7 +44,7 @@ export function VerifyPhoneScreen() {
 
       <Pressable
         disabled={!canSubmitOtp}
-        onPress={() => router.push('/(auth)/customer-register')}
+        onPress={() => router.push('/(auth)/register')}
         className={`mt-8 rounded-2xl px-5 py-4 ${canSubmitOtp ? 'bg-cargo-red' : 'bg-slate-300'}`}>
         <Text className="text-center text-base font-bold text-white">Next</Text>
       </Pressable>

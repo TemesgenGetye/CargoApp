@@ -9,19 +9,24 @@ type Props = {
   name: string;
   setPhone: (v: string) => void;
   setName: (v: string) => void;
+  submitting?: boolean;
 };
 
-export function StepReceiver({ onConfirm, phone, name, setPhone, setName }: Props) {
+export function StepReceiver({ onConfirm, phone, name, setPhone, setName, submitting }: Props) {
   return (
     <>
       <CargoHeading
         title="Who is receiving?"
         subtitle="Enter the contact info for the person receiving this package."
       />
-      <CargoField placeholder="Receiver phone number" value={phone} onChangeText={setPhone} />
+      <CargoField placeholder="Receiver phone number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
       <CargoField placeholder="Enter receiver name" value={name} onChangeText={setName} />
-      <EstimationBanner amount="489.45" />
-      <PrimaryButton label="Confirm receiver" onPress={onConfirm} />
+      <EstimationBanner amount="—" />
+      <PrimaryButton
+        label={submitting ? 'Placing order…' : 'Confirm & book shipment'}
+        onPress={onConfirm}
+        disabled={submitting}
+      />
     </>
   );
 }

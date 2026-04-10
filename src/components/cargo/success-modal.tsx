@@ -1,9 +1,19 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Modal, Pressable, Text, View } from 'react-native';
 
-type Props = { visible: boolean; onClose: () => void };
+type Props = {
+  visible: boolean;
+  onClose: () => void;
+  /** Shown when provided (e.g. server `estimated_price` after `POST /api/shipments/`) */
+  estimatedPrice?: string | null;
+};
 
-export function SuccessModal({ visible, onClose }: Props) {
+export function SuccessModal({ visible, onClose, estimatedPrice }: Props) {
+  const priceLine =
+    estimatedPrice != null && estimatedPrice !== '' && estimatedPrice !== '—'
+      ? `Estimated price: ${estimatedPrice} ETB`
+      : 'Your order is confirmed. Cargo will be picked up within the estimated window.';
+
   return (
     <Modal visible={visible} transparent animationType="fade">
       <Pressable
@@ -18,9 +28,7 @@ export function SuccessModal({ visible, onClose }: Props) {
             </View>
           </View>
           <Text className="mb-3 text-center text-xl font-bold text-cargo-ink">You ordered successfully</Text>
-          <Text className="mb-6 text-center text-sm leading-5 text-cargo-muted">
-            Your order is confirmed. Cargo will be picked up and delivered within the estimated window.
-          </Text>
+          <Text className="mb-6 text-center text-sm leading-5 text-cargo-muted">{priceLine}</Text>
           <Pressable onPress={onClose} className="py-2">
             <Text className="text-center text-[13px] font-bold uppercase tracking-wide text-cargo-red">
               Keep browsing

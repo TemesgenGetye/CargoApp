@@ -1,9 +1,11 @@
 import { authReducer } from '@/features/auth/store/auth-slice';
+import { shipmentReducer } from '@/features/shipment/store/shipment-slice';
 import { configureStore } from '@reduxjs/toolkit';
 
 export const store = configureStore({
   reducer: {
     auth: authReducer,
+    shipment: shipmentReducer,
   },
   middleware: (getDefaultMiddleware) =>
     getDefaultMiddleware({

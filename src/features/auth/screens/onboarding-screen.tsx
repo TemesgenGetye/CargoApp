@@ -25,9 +25,12 @@ export function OnboardingScreen() {
       </View>
 
       <Pressable
-        onPress={() => router.push('/(auth)/login')}
-        className="mb-6 rounded-2xl bg-cargo-red px-5 py-4">
+        onPress={() => router.push('/(auth)/register')}
+        className="mb-3 rounded-2xl bg-cargo-red px-5 py-4">
         <Text className="text-center text-base font-bold text-white">Get started</Text>
+      </Pressable>
+      <Pressable onPress={() => router.push('/(auth)/login')} className="mb-6 py-2">
+        <Text className="text-center text-sm font-semibold text-cargo-red">Already have an account? Sign in</Text>
       </Pressable>
     </SafeAreaView>
   );

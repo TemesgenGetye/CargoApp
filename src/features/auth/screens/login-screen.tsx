@@ -79,7 +79,7 @@ export function LoginScreen() {
         <Text className="mt-4 text-center text-sm font-semibold text-cargo-red">Forgot Password?</Text>
       </Pressable>
       <Pressable onPress={() => router.push('/(auth)/phone-login')} className="mt-3">
-        <Text className="text-center text-xs text-[#94a3b8]">Sign up with phone (full customer profile)</Text>
+        <Text className="text-center text-xs text-[#94a3b8]">Start with phone number (optional)</Text>
       </Pressable>
     </SafeAreaView>
   );
