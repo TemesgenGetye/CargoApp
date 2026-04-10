@@ -1,18 +1,35 @@
 import { useState } from 'react';
 import { Image } from 'expo-image';
-import { ScrollView, Text, View } from 'react-native';
+import { Alert, ScrollView, Text, View } from 'react-native';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
+import { router } from 'expo-router';
 
 import { SettingsGroup } from '@/components/cargo/settings-group';
 import { SettingsRow } from '@/components/cargo/settings-row';
 import { ToggleRow } from '@/components/cargo/toggle-row';
 import { C } from '@/constants/cargo-styles';
 import { Design } from '@/constants/design-assets';
+import { useAuth } from '@/features/auth/hooks/use-auth';
 
 export default function ProfileTab() {
   const tabBarHeight = useBottomTabBarHeight();
+  const { user, signOut } = useAuth();
   const [notify, setNotify] = useState(true);
   const [promo, setPromo] = useState(false);
+
+  const displayName = user
+    ? [user.first_name, user.last_name].filter(Boolean).join(' ') || user.email
+    : 'Guest';
+
+  const onLogout = async () => {
+    try {
+      await signOut();
+      router.replace('/(auth)/login');
+    } catch {
+      Alert.alert('Sign out', 'Could not reach the server. You were signed out locally.');
+      router.replace('/(auth)/login');
+    }
+  };
 
   return (
     <ScrollView
@@ -28,7 +45,10 @@ export default function ProfileTab() {
             style={{ borderColor: C.white }}
             contentFit="cover"
           />
-          <Text className="mt-3 text-xl font-bold text-cargo-ink">Abebe Balcha</Text>
+          <Text className="mt-3 text-xl font-bold text-cargo-ink">{displayName}</Text>
+          {user?.email ? (
+            <Text className="mt-1 text-center text-sm text-cargo-muted">{user.email}</Text>
+          ) : null}
         </View>
       </View>
 
@@ -39,7 +59,12 @@ export default function ProfileTab() {
             title="Account information"
             subtitle="Change your account information"
           />
-          <SettingsRow icon="lock-closed-outline" title="Password" subtitle="Change your password" />
+          <SettingsRow
+            icon="lock-closed-outline"
+            title="Password"
+            subtitle="Change your password"
+            onPress={() => router.push('/(auth)/change-password')}
+          />
           <SettingsRow
             icon="card-outline"
             title="Payment methods"
@@ -80,7 +105,7 @@ export default function ProfileTab() {
         </SettingsGroup>
 
         <SettingsGroup>
-          <SettingsRow icon="log-out-outline" title="Log out" isLast />
+          <SettingsRow icon="log-out-outline" title="Log out" isLast onPress={onLogout} />
         </SettingsGroup>
       </View>
     </ScrollView>

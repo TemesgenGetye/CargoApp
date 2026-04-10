@@ -2,6 +2,8 @@
  * Your mock screens live in assets/design/. Swap files there anytime.
  */
 export const Design = {
+  /** App mark for auth screens */
+  logo: require('@/assets/images/logo.png'),
   /** Shipment / create-order flow (map + sheet) */
   shipmentHero: require('@/assets/design/shipment-flow.png'),
   /** Orders / tracking / history collage */
