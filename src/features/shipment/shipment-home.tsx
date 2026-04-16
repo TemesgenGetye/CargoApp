@@ -1,10 +1,11 @@
+import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
 import { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Animated,
   Dimensions,
-  KeyboardAvoidingView,
+  Keyboard,
   Platform,
   Pressable,
   ScrollView,
@@ -14,21 +15,29 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DetailReceiverTabs } from '@/components/cargo/detail-receiver-tabs';
+import { FindingDriverSheet } from '@/components/cargo/finding-driver-sheet';
 import { ShipmentMap } from '@/components/cargo/shipment-map';
-import { SuccessModal } from '@/components/cargo/success-modal';
-import { createShipmentThunk, fetchCargoTypes } from '@/features/shipment/store/shipment-slice';
 import { StepCargo } from '@/features/shipment/steps/step-cargo';
 import { StepLocation } from '@/features/shipment/steps/step-location';
 import { StepReceiver } from '@/features/shipment/steps/step-receiver';
+import { StepSummary } from '@/features/shipment/steps/step-summary';
+import {
+  cancelShipmentThunk,
+  createShipmentThunk,
+  fetchCargoTypes,
+} from '@/features/shipment/store/shipment-slice';
+import type { Shipment } from '@/features/shipment/api/types';
 import { isLatLngInEthiopia } from '@/lib/ethiopia';
 import { ensureLocationPermission, reverseGeocodeLabel, type LatLng } from '@/lib/geo';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 
-type Step = 0 | 1 | 2;
+type Step = 0 | 1 | 2 | 3;
 
 const SCREEN_H = Dimensions.get('window').height;
 const SHEET_EXPANDED = Math.round(SCREEN_H * 0.58);
 const SHEET_COLLAPSED = 88;
+const SHEET_FINDING_DRIVER_BASE = Math.round(SCREEN_H * 0.38);
+const MIN_MAP_STRIP = Math.round(Math.max(96, SCREEN_H * 0.14));
 
 export function ShipmentHome() {
   const insets = useSafeAreaInsets();
@@ -37,10 +46,14 @@ export function ShipmentHome() {
   const { cargoTypes, cargoStatus } = useAppSelector((s) => s.shipment);
 
   const [step, setStep] = useState<Step>(0);
-  const [tab, setTab] = useState<'details' | 'receiver'>('details');
-  const [success, setSuccess] = useState(false);
-  const [successPrice, setSuccessPrice] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+  const [tab, setTab] = useState<'details' | 'receiver' | 'summary'>('details');
+  const [phase, setPhase] = useState<'form' | 'finding_driver'>('form');
+  const [activeShipmentId, setActiveShipmentId] = useState<number | null>(null);
+  const [cancelingShipment, setCancelingShipment] = useState(false);
+  const [summaryKey, setSummaryKey] = useState(0);
+  const [summaryStatus, setSummaryStatus] = useState<'idle' | 'loading' | 'error' | 'success'>('idle');
+  const [summaryError, setSummaryError] = useState<string | null>(null);
+  const [createdShipment, setCreatedShipment] = useState<Shipment | null>(null);
   const [sheetExpanded, setSheetExpanded] = useState(true);
   const sheetHeight = useRef(new Animated.Value(SHEET_EXPANDED)).current;
 
@@ -57,10 +70,26 @@ export function ShipmentHome() {
   const [phone, setPhone] = useState('');
   const [receiverName, setReceiverName] = useState('');
   const [destinationFieldKey, setDestinationFieldKey] = useState(0);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
 
   useEffect(() => {
     dispatch(fetchCargoTypes());
   }, [dispatch]);
+
+  useEffect(() => {
+    const show = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
+      (e) => setKeyboardHeight(e.endCoordinates.height)
+    );
+    const hide = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
+      () => setKeyboardHeight(0)
+    );
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -90,7 +119,7 @@ export function ShipmentHome() {
       sub = await Location.watchPositionAsync(
         {
           accuracy: Location.Accuracy.Balanced,
-          distanceInterval: 40,
+          distanceInterval: 80,
         },
         (pos) => {
           if (!alive) return;
@@ -118,48 +147,26 @@ export function ShipmentHome() {
     setDestinationFieldKey((k) => k + 1);
   };
 
-  useEffect(() => {
-    Animated.spring(sheetHeight, {
-      toValue: sheetExpanded ? SHEET_EXPANDED : SHEET_COLLAPSED,
-      friction: 10,
-      tension: 68,
-      useNativeDriver: false,
-    }).start();
-  }, [sheetExpanded, sheetHeight]);
-
-  const syncTab = (s: Step) => {
-    setTab(s < 2 ? 'details' : 'receiver');
-    setStep(s);
-  };
-
-  const onInnerTab = (m: 'details' | 'receiver') => {
-    setTab(m);
-    if (m === 'receiver') setStep(2);
-    else setStep((s) => Math.min(s, 1) as Step);
-  };
-
-  const onMapPress = () => setSheetExpanded((e) => !e);
-
-  const onMapLongPress = async (coord: LatLng) => {
-    if (!isLatLngInEthiopia(coord)) {
-      Alert.alert('Outside Ethiopia', 'Pick a point inside Ethiopia for delivery.');
-      return;
-    }
-    setDropoffCoord(coord);
-    const label = await reverseGeocodeLabel(coord.latitude, coord.longitude);
-    setDropoff(label);
+  const clearAllForm = () => {
+    clearDestination();
+    setWeight('');
+    setVolume('');
+    setNotes('');
+    setCargoTypeId(null);
+    setPhone('');
+    setReceiverName('');
+    setStep(0);
+    setTab('details');
+    setSummaryKey(0);
+    setSummaryStatus('idle');
+    setSummaryError(null);
+    setCreatedShipment(null);
     setSheetExpanded(true);
+    setPhase('form');
+    setActiveShipmentId(null);
   };
 
-  const handleConfirmShipment = async () => {
-    if (!accessToken) {
-      Alert.alert('Sign in required', 'Please sign in from Profile to book a shipment.');
-      return;
-    }
-    if (!pickupCoord || !dropoffCoord) {
-      Alert.alert('Missing route', 'Wait for GPS pickup and set a destination (search or long-press).');
-      return;
-    }
+  const goToReceiver = () => {
     const w = parseFloat(weight.replace(',', '.'));
     const v = parseFloat(volume.replace(',', '.'));
     if (!Number.isFinite(w) || w <= 0) {
@@ -174,41 +181,219 @@ export function ShipmentHome() {
       Alert.alert('Cargo type', 'Select a cargo type.');
       return;
     }
+    syncTab(2);
+  };
 
-    const descriptionParts = [
-      notes.trim(),
-      receiverName.trim() && `Receiver: ${receiverName.trim()}`,
-      phone.trim() && `Tel: ${phone.trim()}`,
-    ].filter(Boolean) as string[];
-    const description = descriptionParts.length > 0 ? descriptionParts.join(' · ') : 'Shipment';
-
-    try {
-      setSubmitting(true);
-      const shipment = await dispatch(
-        createShipmentThunk({
-          pickup_address: pickup.trim() || 'Pickup',
-          dropoff_address: dropoff.trim() || 'Destination',
-          pickup_lat: pickupCoord.latitude,
-          pickup_lng: pickupCoord.longitude,
-          dropoff_lat: dropoffCoord.latitude,
-          dropoff_lng: dropoffCoord.longitude,
-          weight: w,
-          volume: v,
-          cargo_type: cargoTypeId,
-          description,
-        })
-      ).unwrap();
-      setSuccessPrice(shipment.estimated_price);
-      setSuccess(true);
-    } catch (e) {
-      Alert.alert('Could not create shipment', typeof e === 'string' ? e : 'Try again.');
-    } finally {
-      setSubmitting(false);
+  const goToSummary = () => {
+    if (!phone.trim()) {
+      Alert.alert('Receiver phone', 'Enter a phone number.');
+      return;
     }
+    if (!receiverName.trim()) {
+      Alert.alert('Receiver name', 'Enter the receiver name.');
+      return;
+    }
+    setSummaryKey((k) => k + 1);
+    syncTab(3);
+  };
+
+  useEffect(() => {
+    if (step !== 3) {
+      setSummaryStatus('idle');
+      setSummaryError(null);
+      setCreatedShipment(null);
+      return;
+    }
+
+    let cancelled = false;
+
+    const run = async () => {
+      if (!accessToken) {
+        setSummaryError('Sign in from Profile to book a shipment.');
+        setSummaryStatus('error');
+        return;
+      }
+      if (!pickupCoord || !dropoffCoord) {
+        setSummaryError('Missing pickup or destination.');
+        setSummaryStatus('error');
+        return;
+      }
+      const w = parseFloat(weight.replace(',', '.'));
+      const v = parseFloat(volume.replace(',', '.'));
+      if (!Number.isFinite(w) || w <= 0) {
+        setSummaryError('Enter a valid weight in kg.');
+        setSummaryStatus('error');
+        return;
+      }
+      if (!Number.isFinite(v) || v <= 0) {
+        setSummaryError('Enter a valid volume (m³).');
+        setSummaryStatus('error');
+        return;
+      }
+      if (cargoTypeId == null) {
+        setSummaryError('Select a cargo type.');
+        setSummaryStatus('error');
+        return;
+      }
+
+      const descriptionParts = [
+        notes.trim(),
+        receiverName.trim() && `Receiver: ${receiverName.trim()}`,
+        phone.trim() && `Tel: ${phone.trim()}`,
+      ].filter(Boolean) as string[];
+      const description = descriptionParts.length > 0 ? descriptionParts.join(' · ') : 'Shipment';
+
+      setSummaryStatus('loading');
+      setSummaryError(null);
+      setCreatedShipment(null);
+
+      try {
+        const shipment = await dispatch(
+          createShipmentThunk({
+            pickup_address: pickup.trim() || 'Pickup',
+            dropoff_address: dropoff.trim() || 'Destination',
+            pickup_lat: pickupCoord.latitude,
+            pickup_lng: pickupCoord.longitude,
+            dropoff_lat: dropoffCoord.latitude,
+            dropoff_lng: dropoffCoord.longitude,
+            weight: w,
+            volume: v,
+            cargo_type: cargoTypeId,
+            description,
+          })
+        ).unwrap();
+        if (!cancelled) {
+          setCreatedShipment(shipment);
+          setSummaryStatus('success');
+        }
+      } catch (e) {
+        if (!cancelled) {
+          setSummaryError(typeof e === 'string' ? e : 'Could not create shipment.');
+          setSummaryStatus('error');
+        }
+      }
+    };
+
+    run();
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- create only when entering Summary (step 3) or retry (summaryKey); snapshot form from that render
+  }, [step, summaryKey, dispatch, accessToken]);
+
+  const sheetFindingHeight = SHEET_FINDING_DRIVER_BASE + Math.min(insets.bottom, 20);
+
+  useEffect(() => {
+    const K = keyboardHeight;
+    const fullBleedToBottom = SCREEN_H - MIN_MAP_STRIP;
+
+    let target: number;
+    if (phase === 'finding_driver') {
+      target = sheetFindingHeight;
+    } else if (sheetExpanded && K > 0) {
+      target = fullBleedToBottom;
+    } else if (sheetExpanded) {
+      target = SHEET_EXPANDED;
+    } else {
+      target = SHEET_COLLAPSED;
+    }
+
+    Animated.spring(sheetHeight, {
+      toValue: target,
+      friction: 10,
+      tension: 68,
+      useNativeDriver: false,
+    }).start();
+  }, [phase, sheetExpanded, keyboardHeight, sheetHeight, sheetFindingHeight, insets.bottom]);
+
+  const syncTab = (s: Step) => {
+    if (s < 2) setTab('details');
+    else if (s === 2) setTab('receiver');
+    else setTab('summary');
+    setStep(s);
+  };
+
+  const onInnerTab = (m: 'details' | 'receiver' | 'summary') => {
+    if (phase === 'finding_driver') return;
+    if (m === 'details') {
+      setTab('details');
+      setStep((s) => Math.min(s, 1) as Step);
+      return;
+    }
+    if (m === 'receiver') {
+      setTab('receiver');
+      setStep(2);
+      return;
+    }
+    if (!phone.trim()) {
+      Alert.alert('Receiver', 'Enter the receiver phone number first.');
+      return;
+    }
+    if (!receiverName.trim()) {
+      Alert.alert('Receiver', 'Enter the receiver name first.');
+      return;
+    }
+    if (step === 3) return;
+    setSummaryKey((k) => k + 1);
+    setTab('summary');
+    setStep(3);
+  };
+
+  const handleSummaryContinue = () => {
+    if (!createdShipment) return;
+    setActiveShipmentId(createdShipment.id);
+    setPhase('finding_driver');
+  };
+
+  const handleCancelFindingDriver = () => {
+    if (activeShipmentId == null || cancelingShipment) return;
+    Alert.alert('Cancel this shipment?', 'We will cancel your booking and you can start a new one.', [
+      { text: 'Keep searching', style: 'cancel' },
+      {
+        text: 'Cancel shipment',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            setCancelingShipment(true);
+            await dispatch(cancelShipmentThunk(activeShipmentId)).unwrap();
+            clearAllForm();
+          } catch (e) {
+            Alert.alert('Could not cancel', typeof e === 'string' ? e : 'Try again.');
+          } finally {
+            setCancelingShipment(false);
+          }
+        },
+      },
+    ]);
+  };
+
+  const handleSummaryRetry = () => {
+    setSummaryKey((k) => k + 1);
+  };
+
+  const onMapPress = () => {
+    if (phase === 'finding_driver') return;
+    setSheetExpanded((e) => !e);
+  };
+
+  const onMapLongPress = async (coord: LatLng) => {
+    if (phase === 'finding_driver') return;
+    if (!isLatLngInEthiopia(coord)) {
+      Alert.alert('Outside Ethiopia', 'Pick a point inside Ethiopia for delivery.');
+      return;
+    }
+    setDropoffCoord(coord);
+    const label = await reverseGeocodeLabel(coord.latitude, coord.longitude);
+    setDropoff(label);
+    setSheetExpanded(true);
   };
 
   const sheetPadBottom = insets.bottom ? Math.min(insets.bottom, 16) : 0;
+  const scrollBottomPad = keyboardHeight + sheetPadBottom + 32;
   const cargoLoading = cargoStatus === 'loading';
+  const cargoTypeName =
+    cargoTypeId != null ? (cargoTypes.find((c) => c.id === cargoTypeId)?.name ?? null) : null;
 
   return (
     <View className="flex-1 bg-white">
@@ -217,8 +402,10 @@ export function ShipmentHome() {
           userLocation={userLL}
           pickup={pickupCoord}
           destination={dropoffCoord}
+          accessToken={accessToken}
           onMapPress={onMapPress}
           onMapLongPress={onMapLongPress}
+          findingDriverMode={phase === 'finding_driver'}
         />
       </View>
 
@@ -226,37 +413,65 @@ export function ShipmentHome() {
         className="absolute bottom-0 left-0 right-0 overflow-visible rounded-t-[22px] bg-white"
         style={{
           height: sheetHeight,
-          paddingBottom: sheetPadBottom,
+          width: '100%',
+          alignSelf: 'stretch',
           shadowColor: '#000',
           shadowOffset: { width: 0, height: -6 },
           shadowOpacity: 0.12,
           shadowRadius: 16,
           elevation: 16,
         }}>
-        <Pressable
-          onPress={() => setSheetExpanded(true)}
-          className="items-center px-4 pb-2 pt-2.5"
-          accessibilityRole="button"
-          accessibilityLabel={sheetExpanded ? 'Collapse form' : 'Expand form'}>
-          <View className="mb-2 h-1.5 w-10 rounded-sm bg-slate-300" />
-          <Text className="text-center text-xs leading-4 text-cargo-muted">
-            {sheetExpanded
-              ? 'Tap map to hide · Long-press in Ethiopia for destination'
-              : 'Tap to expand · Pickup & cargo'}
-          </Text>
-        </Pressable>
+        <View className="relative items-center px-4 pb-2 pt-2.5">
+          {phase !== 'finding_driver' ? (
+            <Pressable
+              onPress={clearAllForm}
+              hitSlop={10}
+              className="absolute right-3 top-2 z-10 rounded-full bg-slate-100 p-1.5"
+              accessibilityRole="button"
+              accessibilityLabel="Clear all fields">
+              <Ionicons name="close" size={22} color="#64748b" />
+            </Pressable>
+          ) : null}
+          {phase === 'finding_driver' ? (
+            <View className="items-center pb-1">
+              <View className="mb-2 h-1.5 w-10 rounded-sm bg-slate-300" />
+              <Text className="text-center text-xs font-semibold uppercase tracking-wide text-cargo-muted">
+                Live tracking
+              </Text>
+            </View>
+          ) : (
+            <Pressable
+              onPress={() => setSheetExpanded(true)}
+              className="items-center"
+              accessibilityRole="button"
+              accessibilityLabel={sheetExpanded ? 'Collapse form' : 'Expand form'}>
+              <View className="mb-2 h-1.5 w-10 rounded-sm bg-slate-300" />
+              <Text className="text-center text-xs leading-4 text-cargo-muted">
+                {sheetExpanded
+                  ? 'Tap map to hide · Long-press in Ethiopia for destination'
+                  : 'Tap to expand · Pickup & cargo'}
+              </Text>
+            </Pressable>
+          )}
+        </View>
 
-        {sheetExpanded ? (
-          <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-            className="flex-1 overflow-visible"
-            keyboardVerticalOffset={insets.bottom + 24}>
-            <View className="flex-1 overflow-visible px-5">
+        {phase === 'finding_driver' ? (
+          <View className="min-h-0 flex-1 px-5 pb-2">
+            <FindingDriverSheet canceling={cancelingShipment} onCancel={handleCancelFindingDriver} />
+          </View>
+        ) : sheetExpanded ? (
+          <View className="min-h-0 flex-1">
+            <View className="min-h-0 flex-1 px-5">
               <DetailReceiverTabs mode={tab} onChange={onInnerTab} />
               <ScrollView
+                style={{ flex: 1 }}
                 keyboardShouldPersistTaps="handled"
+                keyboardDismissMode="interactive"
                 showsVerticalScrollIndicator={false}
-                contentContainerStyle={{ paddingBottom: 24, flexGrow: 1 }}>
+                contentContainerStyle={{
+                  paddingBottom: scrollBottomPad,
+                  flexGrow: 1,
+                }}>
                 {step === 0 && (
                   <StepLocation
                     pickupLabel={pickup}
@@ -280,7 +495,7 @@ export function ShipmentHome() {
                     setVolume={setVolume}
                     setNotes={setNotes}
                     setCargoTypeId={setCargoTypeId}
-                    onNext={() => syncTab(2)}
+                    onNext={goToReceiver}
                   />
                 )}
                 {step === 2 && (
@@ -289,24 +504,31 @@ export function ShipmentHome() {
                     name={receiverName}
                     setPhone={setPhone}
                     setName={setReceiverName}
-                    onConfirm={handleConfirmShipment}
-                    submitting={submitting}
+                    onProceedToSummary={goToSummary}
+                  />
+                )}
+                {step === 3 && (
+                  <StepSummary
+                    status={summaryStatus === 'idle' ? 'loading' : summaryStatus}
+                    errorMessage={summaryError}
+                    shipment={createdShipment}
+                    pickupLabel={pickup}
+                    dropoffLabel={dropoff}
+                    weightKg={weight}
+                    volumeM3={volume}
+                    cargoTypeName={cargoTypeName}
+                    notes={notes}
+                    receiverName={receiverName}
+                    receiverPhone={phone}
+                    onRetry={handleSummaryRetry}
+                    onContinue={handleSummaryContinue}
                   />
                 )}
               </ScrollView>
             </View>
-          </KeyboardAvoidingView>
+          </View>
         ) : null}
       </Animated.View>
-
-      <SuccessModal
-        visible={success}
-        estimatedPrice={successPrice}
-        onClose={() => {
-          setSuccess(false);
-          setSuccessPrice(null);
-        }}
-      />
     </View>
   );
 }

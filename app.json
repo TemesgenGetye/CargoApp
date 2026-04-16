@@ -41,6 +41,13 @@
             "imageWidth": 76
           }
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow CargoApp to choose a photo for your profile.",
+          "cameraPermission": "Allow CargoApp to take a photo for your profile."
+        }
       ]
     ],
     "experiments": {

@@ -19,6 +19,17 @@ export type CreateShipmentPayload = {
   description: string;
 };
 
+/** Driver location ping from GET /api/drivers/nearby/ */
+export type NearbyDriverLocation = {
+  id: number;
+  driver: number;
+  location: string;
+  heading: number;
+  speed: number;
+  is_online: boolean;
+  last_updated: string;
+};
+
 export type Shipment = {
   id: number;
   customer: number;

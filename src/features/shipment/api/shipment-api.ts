@@ -1,4 +1,4 @@
-import { apiRequest } from '@/features/auth/api/client';
+import { ApiError, apiRequest } from '@/features/auth/api/client';
 import type { CargoType, CreateShipmentPayload, Shipment } from '@/features/shipment/api/types';
 
 export async function listCargoTypes(accessToken: string | null): Promise<CargoType[]> {
@@ -24,4 +24,23 @@ export async function listShipments(accessToken: string): Promise<Shipment[]> {
     method: 'GET',
     accessToken,
   });
+}
+
+/** Cancel a pending shipment — tries POST action, then PATCH status if not found. */
+export async function cancelShipment(accessToken: string, shipmentId: number): Promise<Shipment> {
+  try {
+    return await apiRequest<Shipment>(`/api/shipments/${shipmentId}/cancel/`, {
+      method: 'POST',
+      accessToken,
+    });
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) {
+      return apiRequest<Shipment>(`/api/shipments/${shipmentId}/`, {
+        method: 'PATCH',
+        accessToken,
+        body: { status: 'cancelled' },
+      });
+    }
+    throw e;
+  }
 }

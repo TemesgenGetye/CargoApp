@@ -1,6 +1,6 @@
 import { ApiError } from '@/features/auth/api/client';
 import type { AuthState } from '@/features/auth/store/auth-slice';
-import { createShipment, listCargoTypes, listShipments } from '@/features/shipment/api/shipment-api';
+import { cancelShipment, createShipment, listCargoTypes, listShipments } from '@/features/shipment/api/shipment-api';
 import type { CargoType, CreateShipmentPayload, Shipment } from '@/features/shipment/api/types';
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
@@ -69,6 +69,22 @@ export const fetchShipments = createAsyncThunk(
   }
 );
 
+export const cancelShipmentThunk = createAsyncThunk(
+  'shipment/cancel',
+  async (shipmentId: number, { getState, rejectWithValue }) => {
+    const access = (getState() as RootWithAuth).auth.accessToken;
+    if (!access) {
+      return rejectWithValue('Sign in to cancel');
+    }
+    try {
+      return await cancelShipment(access, shipmentId);
+    } catch (e) {
+      const msg = e instanceof ApiError ? e.message : 'Could not cancel shipment';
+      return rejectWithValue(msg);
+    }
+  }
+);
+
 const shipmentSlice = createSlice({
   name: 'shipment',
   initialState,
@@ -111,6 +127,13 @@ const shipmentSlice = createSlice({
           state.shipments[idx] = created;
         } else {
           state.shipments = [created, ...state.shipments];
+        }
+      })
+      .addCase(cancelShipmentThunk.fulfilled, (state, action) => {
+        const updated = action.payload;
+        const idx = state.shipments.findIndex((s) => s.id === updated.id);
+        if (idx >= 0) {
+          state.shipments[idx] = updated;
         }
       });
   },

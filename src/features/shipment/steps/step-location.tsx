@@ -42,9 +42,10 @@ export function StepLocation({
         <Ionicons name="navigate" size={22} color={C.red} />
       </View>
 
+      <Text className="mb-1.5 text-xs font-semibold text-cargo-muted">Destination</Text>
       <LocationSearchField
         key={destinationFieldKey}
-        placeholder="Destination in Ethiopia"
+        placeholder="Search or type address in Ethiopia"
         value={dropoff}
         stackIndex={11}
         onChangeText={(t) => {

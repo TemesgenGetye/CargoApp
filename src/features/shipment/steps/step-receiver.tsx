@@ -1,32 +1,31 @@
 import { CargoField } from '@/components/cargo/cargo-field';
 import { CargoHeading } from '@/components/cargo/cargo-heading';
-import { EstimationBanner } from '@/components/cargo/estimation-banner';
 import { PrimaryButton } from '@/components/cargo/primary-button';
 
 type Props = {
-  onConfirm: () => void;
+  onProceedToSummary: () => void;
   phone: string;
   name: string;
   setPhone: (v: string) => void;
   setName: (v: string) => void;
-  submitting?: boolean;
 };
 
-export function StepReceiver({ onConfirm, phone, name, setPhone, setName, submitting }: Props) {
+export function StepReceiver({ onProceedToSummary, phone, name, setPhone, setName }: Props) {
   return (
     <>
       <CargoHeading
         title="Who is receiving?"
-        subtitle="Enter the contact info for the person receiving this package."
+        subtitle="Enter the contact info for the person receiving this package. Next you’ll see the price and full summary."
       />
-      <CargoField placeholder="Receiver phone number" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
-      <CargoField placeholder="Enter receiver name" value={name} onChangeText={setName} />
-      <EstimationBanner amount="—" />
-      <PrimaryButton
-        label={submitting ? 'Placing order…' : 'Confirm & book shipment'}
-        onPress={onConfirm}
-        disabled={submitting}
+      <CargoField
+        label="Receiver phone"
+        placeholder="Phone number"
+        value={phone}
+        onChangeText={setPhone}
+        keyboardType="phone-pad"
       />
+      <CargoField label="Receiver name" placeholder="Full name" value={name} onChangeText={setName} />
+      <PrimaryButton label="Proceed to summary" onPress={onProceedToSummary} />
     </>
   );
 }

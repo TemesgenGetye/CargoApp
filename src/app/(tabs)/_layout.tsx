@@ -66,6 +66,12 @@ export default function TabsLayout() {
           ),
         }}
       />
+      <Tabs.Screen
+        name="account-details"
+        options={{
+          href: null,
+        }}
+      />
     </Tabs>
   );
 }

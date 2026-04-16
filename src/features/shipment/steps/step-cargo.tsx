@@ -1,6 +1,5 @@
 import { CargoField } from '@/components/cargo/cargo-field';
 import { CargoHeading } from '@/components/cargo/cargo-heading';
-import { EstimationBanner } from '@/components/cargo/estimation-banner';
 import { PrimaryButton } from '@/components/cargo/primary-button';
 import type { CargoType } from '@/features/shipment/api/types';
 import { C } from '@/constants/cargo-styles';
@@ -73,19 +72,26 @@ export function StepCargo({
         </ScrollView>
       )}
       <CargoField
-        placeholder="Weight (kg)"
+        label="Weight"
+        placeholder="e.g. 50"
         value={weight}
         onChangeText={setWeight}
         keyboardType="decimal-pad"
       />
       <CargoField
-        placeholder="Volume (m³)"
+        label="Volume"
+        placeholder="e.g. 2.5"
         value={volume}
         onChangeText={setVolume}
         keyboardType="decimal-pad"
       />
-      <CargoField placeholder="Description / special handling" value={notes} onChangeText={setNotes} multiline />
-      <EstimationBanner amount="—" />
+      <CargoField
+        label="Description / special handling"
+        placeholder="Optional notes"
+        value={notes}
+        onChangeText={setNotes}
+        multiline
+      />
       <PrimaryButton label="Proceed" onPress={onNext} />
     </>
   );

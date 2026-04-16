@@ -57,19 +57,29 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     ...(options.headers as Record<string, string> | undefined),
   };
 
-  if (options.body !== undefined && options.body !== null && !headers['Content-Type']) {
-    headers['Content-Type'] = 'application/json; charset=utf-8';
-  }
-
   if (options.accessToken) {
     headers.Authorization = `Bearer ${options.accessToken}`;
   }
 
   const { accessToken: _a, body, ...rest } = options;
+
+  let bodyInit: BodyInit | undefined;
+  if (body instanceof FormData) {
+    bodyInit = body;
+    delete headers['Content-Type'];
+  } else if (body !== undefined && body !== null) {
+    if (!headers['Content-Type']) {
+      headers['Content-Type'] = 'application/json; charset=utf-8';
+    }
+    bodyInit = JSON.stringify(body);
+  } else {
+    bodyInit = (rest as RequestInit).body as BodyInit | undefined;
+  }
+
   const init: RequestInit = {
     ...rest,
     headers,
-    body: body !== undefined && body !== null ? JSON.stringify(body) : (rest as RequestInit).body,
+    body: bodyInit,
     /**
      * Do not send or store browser/native cookies for this API domain.
      * Postman does not send Django session cookies; the app did, which can trigger
