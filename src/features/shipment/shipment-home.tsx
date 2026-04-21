@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Location from 'expo-location';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Animated,
@@ -27,6 +27,7 @@ import {
   fetchCargoTypes,
 } from '@/features/shipment/store/shipment-slice';
 import type { Shipment } from '@/features/shipment/api/types';
+import { useShipmentTracking } from '@/features/shipment/hooks/use-shipment-tracking';
 import { isLatLngInEthiopia } from '@/lib/ethiopia';
 import { ensureLocationPermission, reverseGeocodeLabel, type LatLng } from '@/lib/geo';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
@@ -70,6 +71,9 @@ export function ShipmentHome() {
   const [phone, setPhone] = useState('');
   const [receiverName, setReceiverName] = useState('');
   const [destinationFieldKey, setDestinationFieldKey] = useState(0);
+  const [pickupFieldKey, setPickupFieldKey] = useState(0);
+  /** When false, `pickupCoord` tracks live `userLL`; when true, user chose another place or is editing. */
+  const [pickupManual, setPickupManual] = useState(false);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
 
   useEffect(() => {
@@ -138,7 +142,26 @@ export function ShipmentHome() {
   }, []);
 
   useEffect(() => {
+    if (!pickupManual) {
+      setPickupCoord(userLL);
+    }
+  }, [userLL, pickupManual]);
+
+  const resetPickupToGps = useCallback(async () => {
+    setPickupManual(false);
+    setPickupFieldKey((k) => k + 1);
+    if (!userLL) {
+      setPickup('Waiting for GPS…');
+      setPickupCoord(null);
+      return;
+    }
     setPickupCoord(userLL);
+    try {
+      const label = await reverseGeocodeLabel(userLL.latitude, userLL.longitude);
+      setPickup(label);
+    } catch {
+      setPickup('Current location');
+    }
   }, [userLL]);
 
   const clearDestination = () => {
@@ -149,6 +172,8 @@ export function ShipmentHome() {
 
   const clearAllForm = () => {
     clearDestination();
+    setPickupManual(false);
+    setPickupFieldKey((k) => k + 1);
     setWeight('');
     setVolume('');
     setNotes('');
@@ -164,6 +189,20 @@ export function ShipmentHome() {
     setSheetExpanded(true);
     setPhase('form');
     setActiveShipmentId(null);
+    if (userLL) {
+      void (async () => {
+        setPickupCoord(userLL);
+        try {
+          const label = await reverseGeocodeLabel(userLL.latitude, userLL.longitude);
+          setPickup(label);
+        } catch {
+          setPickup('Current location');
+        }
+      })();
+    } else {
+      setPickup('');
+      setPickupCoord(null);
+    }
   };
 
   const goToReceiver = () => {
@@ -314,6 +353,21 @@ export function ShipmentHome() {
     setStep(s);
   };
 
+  const goFromLocationStep = () => {
+    if (!pickupCoord || !isLatLngInEthiopia(pickupCoord)) {
+      Alert.alert(
+        'Pickup',
+        'Select a pickup from the Google suggestions list, or tap “Use current GPS location”.'
+      );
+      return;
+    }
+    if (!dropoff.trim() || !dropoffCoord || !isLatLngInEthiopia(dropoffCoord)) {
+      Alert.alert('Destination', 'Search and select a destination in Ethiopia.');
+      return;
+    }
+    syncTab(1);
+  };
+
   const onInnerTab = (m: 'details' | 'receiver' | 'summary') => {
     if (phase === 'finding_driver') return;
     if (m === 'details') {
@@ -395,6 +449,22 @@ export function ShipmentHome() {
   const cargoTypeName =
     cargoTypeId != null ? (cargoTypes.find((c) => c.id === cargoTypeId)?.name ?? null) : null;
 
+  const trackingEnabled = phase === 'finding_driver' && activeShipmentId != null;
+  const { connection: trackingConnection, lastPosition: trackedDriverPosition } = useShipmentTracking({
+    shipmentId: activeShipmentId,
+    accessToken,
+    enabled: Boolean(trackingEnabled && accessToken),
+  });
+
+  const liveTrackingUi =
+    trackingConnection === 'open'
+      ? ('active' as const)
+      : trackingConnection === 'connecting'
+        ? ('connecting' as const)
+        : trackingConnection === 'error'
+          ? ('error' as const)
+          : ('idle' as const);
+
   return (
     <View className="flex-1 bg-white">
       <View className="absolute inset-0">
@@ -403,6 +473,7 @@ export function ShipmentHome() {
           pickup={pickupCoord}
           destination={dropoffCoord}
           accessToken={accessToken}
+          trackedDriver={trackedDriverPosition}
           onMapPress={onMapPress}
           onMapLongPress={onMapLongPress}
           findingDriverMode={phase === 'finding_driver'}
@@ -457,7 +528,11 @@ export function ShipmentHome() {
 
         {phase === 'finding_driver' ? (
           <View className="min-h-0 flex-1 px-5 pb-2">
-            <FindingDriverSheet canceling={cancelingShipment} onCancel={handleCancelFindingDriver} />
+            <FindingDriverSheet
+              canceling={cancelingShipment}
+              onCancel={handleCancelFindingDriver}
+              liveTracking={liveTrackingUi}
+            />
           </View>
         ) : sheetExpanded ? (
           <View className="min-h-0 flex-1">
@@ -474,13 +549,19 @@ export function ShipmentHome() {
                 }}>
                 {step === 0 && (
                   <StepLocation
-                    pickupLabel={pickup}
+                    pickup={pickup}
+                    setPickup={setPickup}
+                    setPickupCoord={setPickupCoord}
+                    setPickupManual={setPickupManual}
+                    onResetPickupToGps={resetPickupToGps}
+                    userLL={userLL}
+                    pickupFieldKey={pickupFieldKey}
                     dropoff={dropoff}
                     setDropoff={setDropoff}
                     setDropoffCoord={setDropoffCoord}
                     destinationFieldKey={destinationFieldKey}
                     onCancel={clearDestination}
-                    onNext={() => syncTab(1)}
+                    onNext={goFromLocationStep}
                   />
                 )}
                 {step === 1 && (

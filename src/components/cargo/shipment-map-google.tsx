@@ -1,10 +1,8 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, View } from 'react-native';
+import { Animated, Easing, Platform, StyleSheet, Text, View } from 'react-native';
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE, type Region } from 'react-native-maps';
 
-import { listNearbyDrivers } from '@/features/shipment/api/drivers-api';
-import type { NearbyDriverLocation } from '@/features/shipment/api/types';
+import { useNearbyDrivers } from '@/features/shipment/hooks/use-nearby-drivers';
 import { parseDriverLocationString } from '@/lib/driver-location';
 import type { LatLng } from '@/lib/geo';
 import { fetchDrivingRoute } from '@/lib/osrm-route';
@@ -14,6 +12,7 @@ export type ShipmentMapGoogleProps = {
   pickup: LatLng | null;
   destination: LatLng | null;
   accessToken?: string | null;
+  trackedDriver?: { latitude: number; longitude: number; heading?: number } | null;
   onMapPress: () => void;
   onMapLongPress: (coord: LatLng) => void;
   findingDriverMode?: boolean;
@@ -23,11 +22,39 @@ const FIT_PADDING = { top: 172, right: 48, bottom: 240, left: 48 };
 const IDLE_DELTA = 0.05;
 const FINDING_DELTA = 0.01;
 
+/** Explicit size + non-font icon: MapView snapshots custom markers before Ionicons layout on Android. */
+const driverMarkerStyles = StyleSheet.create({
+  root: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bubble: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: '#ffffff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 5,
+  },
+  emoji: {
+    fontSize: 18,
+    lineHeight: 20,
+  },
+});
+
 export function ShipmentMapGoogle({
   userLocation,
   pickup,
   destination,
   accessToken = null,
+  trackedDriver = null,
   onMapPress,
   onMapLongPress,
   findingDriverMode = false,
@@ -41,16 +68,14 @@ export function ShipmentMapGoogle({
   destinationRef.current = destination;
 
   const [routePath, setRoutePath] = useState<LatLng[] | null>(null);
-  const [drivers, setDrivers] = useState<NearbyDriverLocation[]>([]);
+  /** Poll whenever GPS is available; skipped when WebSocket supplies an assigned driver position. */
+  const drivers = useNearbyDrivers(
+    accessToken,
+    userLocation,
+    Boolean(userLocation) && !trackedDriver
+  );
   const didIdleCenterRef = useRef(false);
   const lastRouteFitKeyRef = useRef<string>('');
-  const userLLRef = useRef(userLocation);
-  userLLRef.current = userLocation;
-
-  /** ~100m grid so GPS jitter / 40m watch updates don’t restart the nearby-drivers poll. */
-  const nearbyFetchKey = userLocation
-    ? `${userLocation.latitude.toFixed(3)}_${userLocation.longitude.toFixed(3)}`
-    : '';
 
   useEffect(() => {
     if (!pickup || !destination) {
@@ -113,41 +138,25 @@ export function ShipmentMapGoogle({
     return () => clearTimeout(t);
   }, [findingDriverMode, userLocation]);
 
-  useEffect(() => {
-    if (!nearbyFetchKey) {
-      setDrivers([]);
-      return;
-    }
-    let cancelled = false;
-
-    const load = async () => {
-      const u = userLLRef.current;
-      if (!u) return;
-      try {
-        const list = await listNearbyDrivers(accessToken, u.latitude, u.longitude);
-        if (!cancelled) setDrivers(list);
-      } catch {
-        if (!cancelled) setDrivers([]);
-      }
-    };
-
-    load();
-    const id = setInterval(load, 30_000);
-    return () => {
-      cancelled = true;
-      clearInterval(id);
-    };
-  }, [accessToken, nearbyFetchKey]);
-
   const driverMarkers = useMemo(() => {
+    if (trackedDriver) {
+      return [
+        {
+          id: -1,
+          coord: { latitude: trackedDriver.latitude, longitude: trackedDriver.longitude },
+          heading: Number.isFinite(trackedDriver.heading) ? (trackedDriver.heading as number) : 0,
+          live: true as const,
+        },
+      ];
+    }
     return drivers
       .map((d) => {
         const coord = parseDriverLocationString(d.location);
         if (!coord) return null;
-        return { id: d.id, coord, heading: d.heading };
+        return { id: d.id, coord, heading: d.heading, live: false as const };
       })
-      .filter((x): x is { id: number; coord: LatLng; heading: number } => x != null);
-  }, [drivers]);
+      .filter((x): x is NonNullable<typeof x> => x != null);
+  }, [drivers, trackedDriver]);
 
   const initialRegion: Region = useMemo(() => {
     const c = userLocation ?? pickup ?? { latitude: 9.032, longitude: 38.748 };
@@ -322,13 +331,19 @@ export function ShipmentMapGoogle({
             key={`driver-${d.id}`}
             coordinate={{ latitude: d.coord.latitude, longitude: d.coord.longitude }}
             anchor={{ x: 0.5, y: 0.5 }}
-            centerOffset={{ x: 0, y: 0 }}
+            zIndex={1000}
             rotation={Number.isFinite(d.heading) ? d.heading : 0}
             flat
-            tracksViewChanges={false}>
-            <View className="items-center">
-              <View className="rounded-xl border-2 border-white bg-slate-900 px-2 py-1.5 shadow-md">
-                <Ionicons name="car" size={18} color="#fff" accessibilityLabel="Nearby driver" />
+            tracksViewChanges
+            title={d.live ? 'Your driver · live' : 'Driver nearby'}>
+            <View
+              style={driverMarkerStyles.root}
+              collapsable={false}
+              {...(Platform.OS === 'android' ? { renderToHardwareTextureAndroid: true } : {})}>
+              <View style={driverMarkerStyles.bubble}>
+                <Text style={driverMarkerStyles.emoji} accessibilityLabel="Nearby driver">
+                  🚗
+                </Text>
               </View>
             </View>
           </Marker>

@@ -5,9 +5,10 @@ import { Animated, Easing, Pressable, Text, View } from 'react-native';
 type Props = {
   canceling?: boolean;
   onCancel: () => void;
+  liveTracking?: 'idle' | 'connecting' | 'active' | 'error';
 };
 
-export function FindingDriverSheet({ canceling, onCancel }: Props) {
+export function FindingDriverSheet({ canceling, onCancel, liveTracking = 'idle' }: Props) {
   const floatY = useRef(new Animated.Value(0)).current;
   const tilt = useRef(new Animated.Value(0)).current;
   const lensA = useRef(new Animated.Value(1)).current;
@@ -237,6 +238,15 @@ export function FindingDriverSheet({ canceling, onCancel }: Props) {
         <Text className="max-w-[300px] text-center text-sm leading-5 text-cargo-muted">
           We’re scanning nearby drivers for your shipment — hang tight.
         </Text>
+        {liveTracking === 'connecting' ? (
+          <Text className="mt-2 text-center text-xs font-medium text-cargo-muted">Connecting to live updates…</Text>
+        ) : liveTracking === 'active' ? (
+          <Text className="mt-2 text-center text-xs font-medium text-emerald-700">Live tracking connected</Text>
+        ) : liveTracking === 'error' ? (
+          <Text className="mt-2 text-center text-xs font-medium text-amber-800">
+            Live updates unavailable — map still shows nearby drivers
+          </Text>
+        ) : null}
       </View>
 
       <Pressable

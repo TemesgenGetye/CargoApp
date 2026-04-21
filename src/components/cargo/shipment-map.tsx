@@ -9,16 +9,15 @@ export type ShipmentMapProps = {
   pickup: LatLng | null;
   destination: LatLng | null;
   accessToken?: string | null;
+  trackedDriver?: { latitude: number; longitude: number; heading?: number } | null;
   onMapPress: () => void;
   onMapLongPress: (coord: LatLng) => void;
-  /** Pulse at user location + tighter camera (native Google map only). */
   findingDriverMode?: boolean;
 };
 
 export function ShipmentMap(props: ShipmentMapProps) {
   if (Platform.OS === 'web') {
-    const { accessToken: _a, findingDriverMode: _f, ...rest } = props;
-    return <ShipmentMapLeaflet {...rest} />;
+    return <ShipmentMapLeaflet {...props} />;
   }
   return <ShipmentMapGoogle {...props} />;
 }

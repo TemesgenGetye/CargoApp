@@ -18,6 +18,7 @@ type Props = {
   onPlaceResolved: (place: { label: string; latLng: LatLng }) => void;
   stackIndex?: number;
   containerClassName?: string;
+  searchBias?: LatLng | null;
 };
 
 export function LocationSearchField({
@@ -27,6 +28,7 @@ export function LocationSearchField({
   onPlaceResolved,
   stackIndex = 5,
   containerClassName = '',
+  searchBias = null,
 }: Props) {
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
   const [loading, setLoading] = useState(false);
@@ -52,7 +54,7 @@ export function LocationSearchField({
     setLoading(true);
     const t = setTimeout(async () => {
       try {
-        const rows = await searchDestinationPlaces(q, ac.signal);
+        const rows = await searchDestinationPlaces(q, ac.signal, { bias: searchBias });
         if (reqId.current !== id || ac.signal.aborted) return;
         setSuggestions(rows);
       } catch {
@@ -67,7 +69,7 @@ export function LocationSearchField({
       clearTimeout(t);
       ac.abort();
     };
-  }, [value]);
+  }, [value, searchBias]);
 
   const pick = useCallback(
     async (row: PlaceSuggestion) => {

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 
+import { useNearbyDrivers } from '@/features/shipment/hooks/use-nearby-drivers';
+import { parseDriverLocationString } from '@/lib/driver-location';
 import type { LatLng } from '@/lib/geo';
 import { fetchDrivingRoute } from '@/lib/osrm-route';
 
@@ -9,6 +11,9 @@ export type ShipmentMapLeafletProps = {
   userLocation: LatLng | null;
   pickup: LatLng | null;
   destination: LatLng | null;
+  accessToken?: string | null;
+  trackedDriver?: { latitude: number; longitude: number; heading?: number } | null;
+  findingDriverMode?: boolean;
   onMapPress: () => void;
   onMapLongPress: (coord: LatLng) => void;
 };
@@ -23,6 +28,7 @@ const OSM_LEAFLET_HTML = `<!DOCTYPE html>
   <style>
     html, body, #map { height: 100%; margin: 0; padding: 0; background: #e2e8f0; }
     .leaflet-control-attribution { font-size: 10px; }
+    .cargo-driver-marker { background: transparent !important; border: none !important; }
   </style>
 </head>
 <body>
@@ -32,6 +38,20 @@ const OSM_LEAFLET_HTML = `<!DOCTYPE html>
     (function () {
       var map = null;
       var userM = null, pickupM = null, destM = null, line = null;
+      var driverLayers = [];
+
+      function driverIcon(heading) {
+        var deg = typeof heading === 'number' && isFinite(heading) ? heading : 0;
+        return L.divIcon({
+          className: 'cargo-driver-marker',
+          html:
+            '<div style="transform:rotate(' +
+            deg +
+            'deg);width:36px;height:36px;border-radius:10px;background:#0f172a;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.35);text-align:center;line-height:32px;font-size:18px;">🚗</div>',
+          iconSize: [36, 36],
+          iconAnchor: [18, 18],
+        });
+      }
 
       function post(msg) {
         if (window.ReactNativeWebView) {
@@ -127,6 +147,10 @@ const OSM_LEAFLET_HTML = `<!DOCTYPE html>
 
       window.__applyCargoMap = function (data) {
         ensureMap();
+        driverLayers.forEach(function (l) {
+          if (l) map.removeLayer(l);
+        });
+        driverLayers = [];
         [userM, pickupM, destM, line].forEach(function (l) {
           if (l) map.removeLayer(l);
         });
@@ -168,6 +192,16 @@ const OSM_LEAFLET_HTML = `<!DOCTYPE html>
           ).addTo(map);
         }
 
+        var drvs = data.drivers;
+        if (Array.isArray(drvs)) {
+          drvs.forEach(function (d) {
+            if (typeof d.latitude !== 'number' || typeof d.longitude !== 'number') return;
+            var m = L.marker([d.latitude, d.longitude], { icon: driverIcon(d.heading) }).addTo(map);
+            driverLayers.push(m);
+            bounds.push([d.latitude, d.longitude]);
+          });
+        }
+
         if (bounds.length === 1) {
           map.setView(bounds[0], 14);
         } else if (bounds.length > 1) {
@@ -184,26 +218,61 @@ type MapPayload = {
   pickup: LatLng | null;
   destination: LatLng | null;
   routePath: LatLng[] | null;
+  drivers: { id: number; latitude: number; longitude: number; heading: number }[];
 };
 
 function buildMapPayload(
   userLocation: LatLng | null,
   pickup: LatLng | null,
   destination: LatLng | null,
-  routePath: LatLng[] | null
+  routePath: LatLng[] | null,
+  drivers: { id: number; latitude: number; longitude: number; heading: number }[]
 ): MapPayload {
-  return { userLocation, pickup, destination, routePath };
+  return { userLocation, pickup, destination, routePath, drivers };
 }
 
 export function ShipmentMapLeaflet({
   userLocation,
   pickup,
   destination,
+  accessToken = null,
+  trackedDriver = null,
+  findingDriverMode = false,
   onMapPress,
   onMapLongPress,
 }: ShipmentMapLeafletProps) {
   const ref = useRef<WebView>(null);
   const [routePath, setRoutePath] = useState<LatLng[] | null>(null);
+  const nearbyDrivers = useNearbyDrivers(
+    accessToken,
+    userLocation,
+    Boolean(userLocation) && !trackedDriver
+  );
+
+  const driverPins = useMemo(() => {
+    if (trackedDriver) {
+      return [
+        {
+          id: -1,
+          latitude: trackedDriver.latitude,
+          longitude: trackedDriver.longitude,
+          heading: Number.isFinite(trackedDriver.heading) ? (trackedDriver.heading as number) : 0,
+        },
+      ];
+    }
+    return nearbyDrivers
+      .map((d) => {
+        const coord = parseDriverLocationString(d.location);
+        if (!coord) return null;
+        return {
+          id: d.id,
+          latitude: coord.latitude,
+          longitude: coord.longitude,
+          heading: Number.isFinite(d.heading) ? d.heading : 0,
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => x != null);
+  }, [nearbyDrivers, trackedDriver]);
 
   useEffect(() => {
     if (!pickup || !destination) {
@@ -219,8 +288,8 @@ export function ShipmentMapLeaflet({
   }, [pickup, destination]);
 
   const payload = useMemo(
-    () => buildMapPayload(userLocation, pickup, destination, routePath),
-    [userLocation, pickup, destination, routePath]
+    () => buildMapPayload(userLocation, pickup, destination, routePath, driverPins),
+    [userLocation, pickup, destination, routePath, driverPins]
   );
 
   const inject = useCallback(() => {

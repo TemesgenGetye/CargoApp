@@ -1,11 +1,32 @@
 import type { LatLng } from '@/lib/geo';
 
+function coordsFromLonLat(lon: number, lat: number): LatLng | null {
+  if (!Number.isFinite(lon) || !Number.isFinite(lat)) return null;
+  if (lon >= 33 && lon <= 48 && lat >= 3 && lat <= 15) return { latitude: lat, longitude: lon };
+  if (Math.abs(lon) <= 180 && Math.abs(lat) <= 90) return { latitude: lat, longitude: lon };
+  return null;
+}
+
 /**
- * Parses driver `location` from the API (often WKT POINT(lon lat) in WGS84).
+ * Parses driver `location` from the API (EWKT, WKT POINT, or GeoJSON Point).
  */
-export function parseDriverLocationString(location: string): LatLng | null {
+export function parseDriverLocationString(location: unknown): LatLng | null {
+  if (location == null) return null;
+
+  if (typeof location === 'object' && location !== null && 'coordinates' in location) {
+    const coords = (location as { coordinates?: unknown }).coordinates;
+    if (Array.isArray(coords) && coords.length >= 2) {
+      const a = Number(coords[0]);
+      const b = Number(coords[1]);
+      return coordsFromLonLat(a, b);
+    }
+  }
+
+  if (typeof location !== 'string') return null;
+
   const s = location.trim();
-  const wkt = s.match(/POINT\s*\(\s*([-\d.]+)\s+([-\d.]+)\s*\)/i);
+  const normalized = s.replace(/^SRID=\d+;\s*/i, '');
+  const wkt = normalized.match(/POINT\s*\(\s*([-\d.]+)\s+([-\d.]+)\s*\)/i);
   if (wkt) {
     const a = parseFloat(wkt[1]);
     const b = parseFloat(wkt[2]);
@@ -23,7 +44,7 @@ export function parseDriverLocationString(location: string): LatLng | null {
     }
   }
 
-  const parts = s.split(/[,\s]+/).filter(Boolean);
+  const parts = normalized.split(/[,\s]+/).filter(Boolean);
   if (parts.length >= 2) {
     const x = parseFloat(parts[0]);
     const y = parseFloat(parts[1]);

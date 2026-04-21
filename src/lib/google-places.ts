@@ -5,14 +5,16 @@ const AUTOCOMPLETE =
   'https://maps.googleapis.com/maps/api/place/autocomplete/json';
 const DETAILS = 'https://maps.googleapis.com/maps/api/place/details/json';
 
-/**
- * Google Places Autocomplete (legacy JSON) — restrict to Ethiopia.
- * Enable **Places API** (and billing) in Google Cloud for this key.
- */
+export type GoogleAutocompleteOptions = {
+  bias?: LatLng;
+  radiusMeters?: number;
+};
+
 export async function searchGooglePlacesAutocomplete(
   query: string,
   apiKey: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options?: GoogleAutocompleteOptions
 ): Promise<PlaceSuggestion[]> {
   const input = query.trim();
   if (input.length < 2) return [];
@@ -21,9 +23,14 @@ export async function searchGooglePlacesAutocomplete(
     input,
     key: apiKey,
     components: 'country:et',
-    types: 'geocode',
     language: 'en',
   });
+
+  const bias = options?.bias;
+  if (bias) {
+    params.set('location', `${bias.latitude},${bias.longitude}`);
+    params.set('radius', String(options?.radiusMeters ?? 80_000));
+  }
 
   const res = await fetch(`${AUTOCOMPLETE}?${params}`, { signal });
   if (!res.ok) return [];

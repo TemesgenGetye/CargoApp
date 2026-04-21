@@ -35,6 +35,7 @@ export async function cancelShipment(accessToken: string, shipmentId: number): P
     });
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) {
+      console.log('shipmentId',shipmentId);
       return apiRequest<Shipment>(`/api/shipments/${shipmentId}/`, {
         method: 'PATCH',
         accessToken,
